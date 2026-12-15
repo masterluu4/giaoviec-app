@@ -307,7 +307,8 @@ table.tbl{width:100%;border-collapse:separate;border-spacing:0;font-size:13px}
 #btn-delete-selected.show { display: block; animation: pop .2s; }
 #ai-mic.recording { background: #dc2626 !important; animation: pulse 1s infinite; }
 @keyframes pulse { 0% { transform: scale(1); } 50% { transform: scale(1.1); } 100% { transform: scale(1); } }
-  /* BỘ LỌC CHỌN NHIỀU NGƯỜI TRÊN DASHBOARD */
+
+/* BỘ LỌC CHỌN NHIỀU NGƯỜI & BBH TRÊN DASHBOARD */
 .msel { position: relative; display: inline-block; }
 .msel-btn { height: 32px; padding: 0 12px; border-radius: 8px; border: 1px solid rgba(0,0,0,.15); background: #fff; color: #1f2937; font-size: 12.5px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .msel-btn:hover { border-color: var(--p); color: var(--p-d); }
@@ -318,6 +319,7 @@ table.tbl{width:100%;border-collapse:separate;border-spacing:0;font-size:13px}
 .msel-item input { width: 15px; height: 15px; accent-color: var(--p); cursor: pointer; margin: 0; pointer-events: none; }
 .msel-item .cnt { margin-left: auto; font-size: 11.5px; color: #667085; font-weight: 600; }
 .msel-sep { height: 1px; background: #eef0f5; margin: 4px 0; }
+
 /* HOÀN THÀNH NHANH & KÉO THẢ TRÊN DASHBOARD */
 .dash-card { cursor: grab; position: relative; }
 .dash-card:active { cursor: grabbing; }
@@ -331,6 +333,7 @@ table.tbl{width:100%;border-collapse:separate;border-spacing:0;font-size:13px}
 #dash-drop-done { position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%) translateY(20px); min-width: 340px; max-width: 90vw; padding: 16px 26px; border-radius: 14px; background: #ecfdf5; border: 2px dashed #10b981; color: #047857; font-size: 14.5px; font-weight: 700; text-align: center; box-shadow: 0 12px 32px rgba(16,185,129,.28); z-index: 250; opacity: 0; pointer-events: none; transition: all .18s ease; }
 #dash-drop-done.show { opacity: 1; pointer-events: auto; transform: translateX(-50%) translateY(0); }
 #dash-drop-done.over { background: #10b981; color: #fff; border-style: solid; transform: translateX(-50%) scale(1.05); }
+
 </style>
 
 <!-- FIREBASE SDK & CONFIG -->
@@ -2298,6 +2301,46 @@ Object.assign(ACT, {
       assignForm(a, true);
   }
 });
+
+const DASH_FILTER_MAP = {
+  late_p: 'latePeople',
+  late_b: 'lateBatches',
+  today_p: 'todayPeople',
+  today_b: 'todayBatches'
+};
+
+Object.assign(ACT, {
+  dashMsToggle: d => {
+    UI.dashOpenDrop = UI.dashOpenDrop === d.type ? null : d.type;
+    App.render();
+  },
+  dashMsAll: d => {
+    UI.dashFilter = Object.assign({ latePeople: [], todayPeople: [], lateBatches: [], todayBatches: [] }, UI.dashFilter || {});
+    const key = DASH_FILTER_MAP[d.type];
+    if (key) UI.dashFilter[key] = [];
+    UI.dashOpenDrop = d.type;
+    App.render();
+  },
+  dashMsPick: d => {
+    UI.dashFilter = Object.assign({ latePeople: [], todayPeople: [], lateBatches: [], todayBatches: [] }, UI.dashFilter || {});
+    const key = DASH_FILTER_MAP[d.type];
+    if (!key) return;
+    const arr = UI.dashFilter[key];
+    const idx = arr.indexOf(d.id);
+    if (idx >= 0) arr.splice(idx, 1);
+    else arr.push(d.id);
+    UI.dashOpenDrop = d.type;
+    App.render();
+  }
+});
+
+document.addEventListener('click', e => {
+  if (UI.dashOpenDrop && !e.target.closest('.msel')) {
+    UI.dashOpenDrop = null;
+    $$('.msel.open').forEach(el => el.classList.remove('open'));
+  }
+});
+
 function completeDashTask(id) {
   const a = DB.assignments.find(x => x.id === id);
   if (!a || a.trangThai === 'Hoàn thành') return;
@@ -2389,6 +2432,7 @@ Object.assign(ACT, {
     if (dz) dz.classList.remove('show', 'over');
   });
 })();
+
 function openPasteBBHModal() {
   const defaultBatchName = 'Biên bản họp ngày ' + F.date(D.today());
   let parsedRows = [];
@@ -2497,7 +2541,6 @@ function openPasteBBHModal() {
       });
     });
 
-    // Tự đánh STT dạng 6.1, 6.2 nếu có các dòng bị gộp cùng 1 số TT
     const sttCounts = {};
     rawTasks.forEach(t => { sttCounts[t.stt] = (sttCounts[t.stt] || 0) + 1; });
     const sttSeen = {};
@@ -2654,6 +2697,7 @@ function openPasteBBHModal() {
     toast(`Đã tạo đợt "${batchName}" với ${parsedRows.length} công việc chính xác 100%!`, 'ok');
   };
 }
+
 document.addEventListener('change', e => {
   const el = e.target;
   if (el.matches && el.matches('[data-attach]') && el.files[0]) {
@@ -2932,6 +2976,7 @@ const vDashboard = {
         </div>
       ` : '<div class="empty">Chưa có dữ liệu</div>')}
     </div>`;
+
     setTimeout(() => {
       const el2 = $('#dSoon'); if (!el2) return;
       table(el2, { id: 'soon', rows: soonTasks, pageSize: 5, 
@@ -2997,44 +3042,7 @@ Object.assign(ACT, {
   uAdd: () => personForm(null), uEdit: d => personForm(DB.people.find(x => x.id === d.id)),
   uDel: async d => { const p = DB.people.find(x => x.id === d.id); if (await Modal.confirm(`Xóa <b>${esc(p.ten)}</b>?`, { ok: 'Xóa', danger: true })) { DB.topicTasks.forEach(t => { if (t.nguoi === p.id) t.nguoi = ''; }); DB.assignments.forEach(a => { if (a.nguoiNhan === p.id) a.nguoiNhan = ''; }); DB.people = DB.people.filter(x => x !== p); App.changed(); } }
 });
-const DASH_FILTER_MAP = {
-  late_p: 'latePeople',
-  late_b: 'lateBatches',
-  today_p: 'todayPeople',
-  today_b: 'todayBatches'
-};
 
-Object.assign(ACT, {
-  dashMsToggle: d => {
-    UI.dashOpenDrop = UI.dashOpenDrop === d.type ? null : d.type;
-    App.render();
-  },
-  dashMsAll: d => {
-    UI.dashFilter = Object.assign({ latePeople: [], todayPeople: [], lateBatches: [], todayBatches: [] }, UI.dashFilter || {});
-    const key = DASH_FILTER_MAP[d.type];
-    if (key) UI.dashFilter[key] = [];
-    UI.dashOpenDrop = d.type;
-    App.render();
-  },
-  dashMsPick: d => {
-    UI.dashFilter = Object.assign({ latePeople: [], todayPeople: [], lateBatches: [], todayBatches: [] }, UI.dashFilter || {});
-    const key = DASH_FILTER_MAP[d.type];
-    if (!key) return;
-    const arr = UI.dashFilter[key];
-    const idx = arr.indexOf(d.id);
-    if (idx >= 0) arr.splice(idx, 1);
-    else arr.push(d.id);
-    UI.dashOpenDrop = d.type;
-    App.render();
-  }
-});
-
-document.addEventListener('click', e => {
-  if (UI.dashOpenDrop && !e.target.closest('.msel')) {
-    UI.dashOpenDrop = null;
-    $$('.msel.open').forEach(el => el.classList.remove('open'));
-  }
-});
 /* ============================================
    CÀI ĐẶT
    ============================================ */
@@ -3155,7 +3163,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function renderUserSelect() {
       if (!userSelect) return;
-      userSelect.innerHTML = DB.people.map(p => `<option value="${esc(p.id)}">${esc(p.ten)}</option>`).join('');
+      userSelect.innerHTML = DB.people.map(p => `<option value="${p.id}">${esc(p.ten)}</option>`).join('');
       const savedUser = localStorage.getItem('chat_current_user');
       if (savedUser && DB.people.find(p => p.id === savedUser)) userSelect.value = savedUser;
   }
